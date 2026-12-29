@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#ff7eb6" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Nuestra Historia — T &amp; A</title>
+  <style>
+    :root {
+      --bg1: #ffe3f1;
+      --bg2: #d6f0ff;
+      --ink: #241926;
+      --pink: #ff5fa2;
+      --pink-dark: #e03e84;
+      --blue: #58b8ff;
+      --card: #ffffff;
+      --shadow: 0 10px 0 rgba(36, 25, 38, 0.9);
+      --border: 3px solid #241926;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      min-height: 100dvh;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      color: var(--ink);
+      background:
+        radial-gradient(circle at 15% 20%, rgba(255, 255, 255, 0.65) 0 8px, transparent 9px) 0 0 / 38px 38px,
+        linear-gradient(155deg, var(--bg1) 0%, #fff2f8 48%, var(--bg2) 100%);
+      overflow-x: hidden;
+    }
+
+    .hidden { display: none !important; }
+
+    /* ---- PANTALLA DE CANDADO ---- */
+    #lockScreen {
+      position: fixed;
+      inset: 0;
+      z-index: 1000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: linear-gradient(155deg, #ffd4ea 0%, #ffeef7 50%, #cdebff 100%);
+    }
+
+    .lock-card {
+      width: 100%;
+      max-width: 390px;
+      background: var(--card);
+      border: var(--border);
+      border-radius: 26px;
+      box-shadow: var(--shadow);
+      padding: 28px 22px;
+      text-align: center;
+      animation: popIn 0.45s cubic-bezier(0.2, 0.9, 0.25, 1.15);
+    }
+
+    .lock-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 74px;
+      height: 74px;
+      border-radius: 50%;
+      background: #ffe0ee;
+      border: var(--border);
+      font-size: 34px;
+      margin-bottom: 12px;
+      box-shadow: 0 5px 0 var(--ink);
+    }
+
+    .lock-card h1 {
+      margin: 0 0 6px;
+      font-size: 1.55rem;
+      letter-spacing: -0.02em;
+    }
+
+    .lock-card p {
+      margin: 0 0 18px;
+      font-size: 0.95rem;
+      color: #5b465f;
+      line-height: 1.4;
+    }
+
+    .input-wrap {
+      position: relative;
+      margin-bottom: 12px;
+    }
+
+    .lock-input {
+      width: 100%;
+      padding: 14px 48px 14px 14px;
+      border: var(--border);
+      border-radius: 16px;
+      font-size: 1rem;
+      font-weight: 700;
+      text-align: center;
+      color: var(--ink);
+      background: #fff9fc;
+      outline: none;
+      user-select: text;
+    }
+
+    .lock-input:focus {
+      border-color: var(--pink);
+      box-shadow: 0 0 0 4px rgba(255, 95, 162, 0.22);
+    }
+
+    .toggle-pass {
+      position: absolute;
+      right: 10px;
+      top: 50%;
+      transform: translateY(-50%);
+      border: none;
+      background: transparent;
+      font-size: 1.2rem;
+      cursor: pointer;
+      padding: 4px;
+    }
+
+    .lock-error {
+      min-height: 20px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: #d6285f;
+      margin-bottom: 10px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      border: var(--border);
+      border-radius: 16px;
+      padding: 13px 18px;
+      font-size: 1rem;
+      font-weight: 800;
+      color: var(--ink);
+      background: var(--pink);
+      box-shadow: 0 5px 0 var(--ink);
+      cursor: pointer;
+      transition: transform 0.1s ease, box-shadow 0.1s ease;
+    }
+
+    .btn:active {
+      transform: translateY(4px);
+      box-shadow: 0 1px 0 var(--ink);
+    }
+
+    .btn-primary {
+      width: 100%;
+      color: #fff;
+      background: linear-gradient(180deg, #ff74af, var(--pink));
+    }
+
+    .btn-blue {
+      background: linear-gradient(180deg, #86ceff, var(--blue));
+      color: var(--ink);
+    }
+
+    .btn-ghost {
+      background: #fff;
+      color: var(--ink);
+    }
+
+    .shake {
+      animation: shake 0.35s ease;
+    }
+
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-8px); }
+      40% { transform: translateX(8px); }
+      60% { transform: translateX(-6px); }
+      80% { transform: translateX(6px); }
+    }
+
+    @keyframes popIn {
+      from { opacity: 0; transform: scale(0.92) translateY(10px); }
+      to { opacity: 1; transform: scale(1) translateY(0); }
+    }
+
+    /* ---- APP PRINCIPAL ---- */
+    #app {
+      max-width: 480px;
+      margin: 0 auto;
+      min-height: 100dvh;
+      padding: max(14px, env(safe-area-inset-top)) 14px max(24px, env(safe-area-inset-bottom));
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .topbar {
+      background: var(--card);
+      border: var(--border);
+      border-radius: 20px;
+      box-shadow: 0 6px 0 var(--ink);
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .topbar-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .brand {
+      font-weight: 900;
+      font-size: 1.05rem;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .pct-pill {
+      font-size: 0.85rem;
+      font-weight: 900;
+      background: #ffe0ee;
+      border: 2px solid var(--ink);
+      border-radius: 999px;
+      padding: 3px 10px;
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 12px;
+      background: #f0e4f0;
+      border: 2px solid var(--ink);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--pink), var(--blue));
+      transition: width 0.35s ease;
+    }
+
+    .music-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: #f4faff;
+      border: 2px solid var(--ink);
+      border-radius: 14px;
+      padding: 8px 10px;
+    }
+
+    .music-info {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .music-title {
+      font-size: 0.82rem;
+      font-weight: 800;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .music-sub {
+      font-size: 0.72rem;
+      color: #5b465f;
+    }
+
+    .music-btn {
+      border: 2px solid var(--ink);
+      border-radius: 10px;
+      background: #fff;
+      font-size: 0.9rem;
+      font-weight: 800;
+      padding: 6px 10px;
+      cursor: pointer;
+    }
+
+    /* ---- TARJETA DE NIVEL ---- */
+    .stage {
+      background: var(--card);
+      border: var(--border);
+      border-radius: 26px;
+      box-shadow: var(--shadow);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      animation: popIn 0.3s ease;
+    }
+
+    .level-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .level-tag {
+      display: inline-block;
+      background: #fff0a8;
+      border: 2px solid var(--ink);
+      border-radius: 999px;
+      padding: 4px 12px;
+      font-size: 0.78rem;
+      font-weight: 900;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+
+    .sticker-wrap {
+      width: 66px;
+      height: 66px;
+      border-radius: 18px;
+      border: 2.5px solid var(--ink);
+      overflow: hidden;
+      background: #fff5fa;
+      flex-shrink: 0;
+      box-shadow: 0 4px 0 var(--ink);
+      transform: rotate(3deg);
+    }
+
+    .sticker-wrap img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .photo-frame {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      border: var(--border);
+      border-radius: 20px;
+      overflow: hidden;
+      background: #fcebf4;
+      box-shadow: 0 6px 0 rgba(36, 25, 38, 0.14);
+    }
+
+    .photo-frame img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .letter-box {
+      background: #fff7fb;
+      border: 2.5px dashed #ff7eb6;
+      border-radius: 18px;
+      padding: 14px;
+      line-height: 1.5;
+      font-size: 0.96rem;
+    }
+
+    .letter-box h2 {
+      margin: 0 0 6px;
+      font-size: 1.25rem;
+    }
+
+    .letter-box p {
+      margin: 0;
+      color: #3f2f43;
+    }
+
+    .nav-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .dots {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      border: 2px solid var(--ink);
+      background: #fff;
+      padding: 0;
+      cursor: pointer;
+    }
+
+    .dot.done { background: var(--blue); }
+    .dot.active { background: var(--pink); transform: scale(1.25); }
+
+    /* ---- FINAL ---- */
+    .final-stickers {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .final-stickers img {
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      object-fit: cover;
+      border-radius: 14px;
+      border: 2px solid var(--ink);
+    }
+
+    .confetti {
+      position: fixed;
+      top: -12px;
+      width: 10px;
+      height: 14px;
+      border-radius: 3px;
+      z-index: 2000;
+      pointer-events: none;
+      animation: fall 3.2s linear forwards;
+    }
+
+    @keyframes fall {
+      to {
+        transform: translateY(105vh) rotate(540deg);
+        opacity: 0.9;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- CANDADO DE INICIO -->
+  <div id="lockScreen">
+    <div class="lock-card" id="lockCard">
+      <div class="lock-badge">🔒</div>
+      <h1>Solo para ti</h1>
+      <p>Ingresa nuestra clave secreta para abrir <strong>Nuestra Historia</strong> y desbloquear los recuerdos.</p>
+      <form id="lockForm" autocomplete="off">
+        <div class="input-wrap">
+          <input id="passInput" class="lock-input" type="password" placeholder="Escribe la clave..." required />
+          <button type="button" class="toggle-pass" id="togglePass" aria-label="Mostrar u ocultar clave">👁️</button>
+        </div>
+        <div class="lock-error" id="lockError"></div>
+        <button type="submit" class="btn btn-primary">Desbloquear 💖</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- JUEGO PRINCIPAL -->
+  <main id="app" class="hidden">
+    <header class="topbar">
+      <div class="topbar-row">
+        <div class="brand">💗 Nuestra Historia</div>
+        <div class="pct-pill" id="pctLabel">0%</div>
+      </div>
+      <div class="progress-track">
+        <div class="progress-fill" id="progressFill"></div>
+      </div>
+      <div class="music-bar">
+        <div class="music-info">
+          <div class="music-title" id="trackTitle">Canción del nivel</div>
+          <div class="music-sub" id="trackSub">Toca reproducir para escucharla</div>
+        </div>
+        <button type="button" class="music-btn" id="playBtn">▶</button>
+      </div>
+    </header>
+
+    <section class="stage" id="stage"></section>
+
+    <div class="dots" id="dots"></div>
+  </main>
+
+  <audio id="bgAudio" preload="auto" loop></audio>
+
+  <script>
+    const SECRET = "07-08-26ForeverT+A";
+    const STORAGE_KEY = "nuestra_historia_ta_progress_v1";
+
+    const LEVELS = [
+      {
+        tag: "Nivel 1",
+        title: "El comienzo de todo",
+        text: "Aquí partió esta historia que hoy es mi favorita. Cada momento contigo se volvió un recuerdo que quiero guardar para siempre.",
+        rec: "rec_1.jpg",
+        stk: "stk_1.jpg",
+        audio: "audio_1.mp3",
+        songLabel: "Pista 1 — Nuestro inicio"
+      },
+      {
+        tag: "Nivel 2",
+        title: "Risas que no se olvidan",
+        text: "Gracias por las risas simples, las miradas y por hacer que cualquier día normal se sienta especial cuando estoy contigo.",
+        rec: "rec_2.jpg",
+        stk: "stk_2.jpg",
+        audio: "audio_2.mp3",
+        songLabel: "Pista 2 — Risas contigo"
+      },
+      {
+        tag: "Nivel 3",
+        title: "Detalles que enamoran",
+        text: "No hace falta nada gigante cuando los pequeños momentos contigo valen mil veces más.",
+        rec: "rec_3.jpg",
+        stk: "stk_3.jpg",
+        audio: "audio_3.mp3",
+        songLabel: "Pista 3 — Pequeños detalles"
+      },
+      {
+        tag: "Nivel 4",
+        title: "Nuestro clásico (Gustavo Cerati)",
+        text: "Esta canción tiene vibra de película y me recuerda altiro a ti. Un nivel dedicado a la música que nos acompaña.",
+        rec: "rec_4.jpg",
+        stk: "stk_4.jpg",
+        audio: "audio_4.mp3",
+        songLabel: "Pista 4 — Gustavo Cerati"
+      },
+      {
+        tag: "Nivel 5",
+        title: "Aventuras juntos",
+        text: "Me encanta sumar recuerdos nuevos contigo y saber que todavía nos faltan millones de historias por vivir.",
+        rec: "rec_5.jpg",
+        stk: "stk_5.jpg",
+        audio: "audio_5.mp3",
+        songLabel: "Pista 5 — Aventuras"
+      },
+      {
+        tag: "Nivel 6",
+        title: "Mi persona favorita",
+        text: "Eres mi lugar seguro, mi equipo y la persona con la que siempre quiero compartir las cosas buenas.",
+        rec: "rec_6.jpg",
+        stk: "stk_6.jpg",
+        audio: "audio_6.mp3",
+        songLabel: "Pista 6 — Mi lugar seguro"
+      },
+      {
+        tag: "Nivel 7",
+        title: "Siempre nosotros",
+        text: "Si tuviera que volver a elegir mil veces, te volvería a elegir a ti sin pensarlo dos veces.",
+        rec: "rec_7.jpg",
+        stk: "stk_7.jpg",
+        audio: "audio_7.mp3",
+        songLabel: "Pista 7 — Siempre nosotros"
+      },
+      {
+        tag: "Final",
+        title: "Te amo infinito 💖",
+        text: "Completaste todos los niveles de nuestra historia. Gracias por existir y por hacer mi vida mucho más bonita.",
+        rec: "rec_8.jpg",
+        stk: "stk_8.jpg",
+        audio: "audio_8.mp3",
+        songLabel: "Pista 8 — Nuestro final feliz"
+      }
+    ];
+
+    const ALL_STICKERS = [
+      "stk_1.jpg", "stk_2.jpg", "stk_3.jpg",
+      "stk_4.jpg", "stk_5.jpg", "stk_6.jpg",
+      "stk_7.jpg", "stk_8.jpg", "stk_9.jpg"
+    ];
+
+    // Estado inicial en 0%
+    let currentIndex = -1; // -1 = portada inicial (0%)
+    let unlockedMax = 0;
+
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+      if (saved && typeof saved.unlockedMax === "number") {
+        unlockedMax = Math.min(Math.max(0, saved.unlockedMax), LEVELS.length);
+      }
+    } catch (_) {}
+
+    const lockScreen = document.getElementById("lockScreen");
+    const lockCard = document.getElementById("lockCard");
+    const lockForm = document.getElementById("lockForm");
+    const passInput = document.getElementById("passInput");
+    const togglePass = document.getElementById("togglePass");
+    const lockError = document.getElementById("lockError");
+    const app = document.getElementById("app");
+    const stage = document.getElementById("stage");
+    const dotsEl = document.getElementById("dots");
+    const pctLabel = document.getElementById("pctLabel");
+    const progressFill = document.getElementById("progressFill");
+    const bgAudio = document.getElementById("bgAudio");
+    const playBtn = document.getElementById("playBtn");
+    const trackTitle = document.getElementById("trackTitle");
+    const trackSub = document.getElementById("trackSub");
+
+    togglePass.addEventListener("click", () => {
+      const isPass = passInput.type === "password";
+      passInput.type = isPass ? "text" : "password";
+      togglePass.textContent = isPass ? "🙈" : "👁️";
+    });
+
+    lockForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      if (passInput.value.trim() === SECRET) {
+        lockError.textContent = "";
+        lockScreen.classList.add("hidden");
+        app.classList.remove("hidden");
+        render();
+      } else {
+        lockError.textContent = "Clave incorrecta, intenta de nuevo.";
+        lockCard.classList.remove("shake");
+        void lockCard.offsetWidth;
+        lockCard.classList.add("shake");
+      }
+    });
+
+    playBtn.addEventListener("click", () => {
+      if (!bgAudio.src) return;
+      if (bgAudio.paused) {
+        bgAudio.play().then(() => {
+          playBtn.textContent = "⏸";
+          trackSub.textContent = "Reproduciendo";
+        }).catch(() => {
+          trackSub.textContent = "Toca de nuevo para reproducir";
+        });
+      } else {
+        bgAudio.pause();
+        playBtn.textContent = "▶";
+        trackSub.textContent = "En pausa";
+      }
+    });
+
+    function saveProgress() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ unlockedMax }));
+      } catch (_) {}
+    }
+
+    function updateProgressBar() {
+      const pct = Math.round((unlockedMax / LEVELS.length) * 100);
+      pctLabel.textContent = pct + "%";
+      progressFill.style.width = pct + "%";
+    }
+
+    function loadTrack(file, label) {
+      trackTitle.textContent = label;
+      if (!bgAudio.src.endsWith(file)) {
+        bgAudio.src = file;
+        bgAudio.play().then(() => {
+          playBtn.textContent = "⏸";
+          trackSub.textContent = "Reproduciendo";
+        }).catch(() => {
+          playBtn.textContent = "▶";
+          trackSub.textContent = "Toca reproducir para escucharla";
+        });
+      }
+    }
+
+    function renderDots() {
+      dotsEl.innerHTML = "";
+      LEVELS.forEach((_, idx) => {
+        const b = document.createElement("button");
+        b.className = "dot" + (idx < unlockedMax ? " done" : "") + (idx === currentIndex ? " active" : "");
+        b.type = "button";
+        b.setAttribute("aria-label", "Ir al nivel " + (idx + 1));
+        b.addEventListener("click", () => {
+          if (idx <= unlockedMax) {
+            currentIndex = idx;
+            render();
+          }
+        });
+        dotsEl.appendChild(b);
+      });
+    }
+
+    function launchConfetti() {
+      const colors = ["#ff5fa2", "#58b8ff", "#ffe066", "#ffffff", "#ff99c8"];
+      for (let i = 0; i < 42; i++) {
+        const el = document.createElement("div");
+        el.className = "confetti";
+        el.style.left = Math.random() * 100 + "vw";
+        el.style.background = colors[Math.floor(Math.random() * colors.length)];
+        el.style.animationDelay = Math.random() * 1.2 + "s";
+        el.style.animationDuration = 2.4 + Math.random() * 1.6 + "s";
+        document.body.appendChild(el);
+        setTimeout(() => el.remove(), 4500);
+      }
+    }
+
+    function render() {
+      updateProgressBar();
+      renderDots();
+
+      if (currentIndex === -1) {
+        trackTitle.textContent = "Nuestra Historia";
+        trackSub.textContent = "Pulsa Comenzar para iniciar";
+        stage.innerHTML = `
+          <div class="level-head">
+            <span class="level-tag">Inicio · 0%</span>
+            <div class="sticker-wrap">
+              <img src="stk_9.jpg" alt="Sticker de portada" />
+            </div>
+          </div>
+          <div class="photo-frame">
+            <img src="rec_1.jpg" alt="Portada Nuestra Historia" />
+          </div>
+          <div class="letter-box">
+            <h2>Bienvenida, mi amor</h2>
+            <p>Preparé este pequeño juego con nuestros recuerdos, stickers y canciones favoritas. Avanza nivel por nivel para completarlo al 100%.</p>
+          </div>
+          <button type="button" class="btn btn-primary" id="startBtn">Comenzar juego ▶</button>
+        `;
+        document.getElementById("startBtn").addEventListener("click", () => {
+          currentIndex = 0;
+          unlockedMax = Math.max(unlockedMax, 1);
+          saveProgress();
+          render();
+        });
+        return;
+      }
+
+      if (currentIndex >= LEVELS.length) {
+        launchConfetti();
+        stage.innerHTML = `
+          <div class="level-head">
+            <span class="level-tag">100% Completado</span>
+          </div>
+          <div class="letter-box">
+            <h2>¡Lo completaste todo! 💖</h2>
+            <p>Gracias por ser parte de cada nivel, cada canción y cada recuerdo. Este regalo es solo para ti.</p>
+          </div>
+          <div class="final-stickers">
+            ${ALL_STICKERS.map((s) => `<img src="${s}" alt="Sticker" />`).join("")}
+          </div>
+          <button type="button" class="btn btn-blue" id="replayBtn">Volver a recorrerlo</button>
+        `;
+        document.getElementById("replayBtn").addEventListener("click", () => {
+          currentIndex = 0;
+          render();
+        });
+        return;
+      }
+
+      const item = LEVELS[currentIndex];
+      loadTrack(item.audio, item.songLabel);
+
+      stage.innerHTML = `
+        <div class="level-head">
+          <span class="level-tag">${item.tag}</span>
+          <div class="sticker-wrap">
+            <img src="${item.stk}" alt="Sticker del ${item.tag}" />
+          </div>
+        </div>
+        <div class="photo-frame">
+          <img src="${item.rec}" alt="${item.title}" />
+        </div>
+        <div class="letter-box">
+          <h2>${item.title}</h2>
+          <p>${item.text}</p>
+        </div>
+        <div class="nav-row">
+          <button type="button" class="btn btn-ghost" id="prevBtn">← Anterior</button>
+          <button type="button" class="btn btn-primary" id="nextBtn">${currentIndex === LEVELS.length - 1 ? "Finalizar ✨" : "Siguiente →"}</button>
+        </div>
+      `;
+
+      document.getElementById("prevBtn").addEventListener("click", () => {
+        currentIndex = currentIndex === 0 ? -1 : currentIndex - 1;
+        render();
+      });
+
+      document.getElementById("nextBtn").addEventListener("click", () => {
+        unlockedMax = Math.max(unlockedMax, currentIndex + 1);
+        saveProgress();
+        if (currentIndex === LEVELS.length - 1) {
+          currentIndex = LEVELS.length;
+        } else {
+          currentIndex += 1;
+          unlockedMax = Math.max(unlockedMax, currentIndex + 1);
+          saveProgress();
+        }
+        render();
+      });
+    }
+  </script>
+</body>
+</html>
