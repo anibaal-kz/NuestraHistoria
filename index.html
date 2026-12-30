@@ -955,7 +955,7 @@
     <button id="vinylBtn" type="button" class="vinyl-btn" title="Reproducir o pausar" aria-label="Reproducir o pausar">♪</button>
     <div class="music-meta">
       <p id="musicStatus" class="music-status">Menú (aleatoria)</p>
-      <p id="musicSongTitle" class="music-song">Sube tus MP3 en 📸🎵 Fotos → Música (8)</p>
+      <p id="musicSongTitle" class="music-song">Buscando canciones en el repo...</p>
     </div>
     <div class="bar-actions">
       <button id="shuffleBtn" type="button" class="shuffle-mini hidden" title="Otra canción aleatoria">🔀 Otra</button>
@@ -969,7 +969,7 @@
       <div class="modal-header">
         <div>
           <h2 style="font-family:'Fredoka',system-ui,sans-serif;font-size:18px;margin:0;">Fotos & Música 📸🎵</h2>
-          <p class="muted" style="margin:0;">Persistido en tu dispositivo (IndexedDB)</p>
+          <p class="muted" style="margin:0;">Auto-vinculado (rec_*, stk_*, audio_*) + IndexedDB</p>
         </div>
         <button id="closeMediaBtn" type="button" class="k-btn k-btn-sm">✕</button>
       </div>
@@ -1016,6 +1016,21 @@
   <script>
     (function () {
       'use strict';
+
+      /* =====================================================================
+       * 0. RUTAS DE ARCHIVOS EN GITHUB (rec_*, stk_*, audio_*)
+       * Déjalo en '' si los archivos están junto a index.html.
+       * Si los pusiste dentro de una carpeta, pon ej: 'fotos/', 'stickers/', 'audio/'
+       * ===================================================================== */
+      var MEDIA_PATHS = {
+        rec: '',
+        stk: '',
+        audio: ''
+      };
+
+      var REC_EXTS   = ['.jpg', '.jpeg', '.png', '.webp', '.gif', '.JPG', '.JPEG', '.PNG', '.WEBP', ''];
+      var STK_EXTS   = ['.png', '.webp', '.jpg', '.jpeg', '.gif', '.PNG', '.WEBP', '.JPG', '.JPEG', ''];
+      var AUDIO_EXTS = ['.mp3', '.m4a', '.ogg', '.wav', '.aac', '.MP3', '.M4A'];
 
       /* =====================================================================
        * 1. DATA: 8 SONGS, 8 MEMORIES, 9 STICKERS, 7 LEVELS, FINAL LETTER
@@ -1159,7 +1174,7 @@
       ];
 
       /* =====================================================================
-       * 2. STATE & SAFE STORAGE
+       * 2. STATE, STORAGE & AUTO-LINK DE ARCHIVOS DEL REPO
        * ===================================================================== */
       var DB_NAME = 'ThiareWebtoonDB_v3';
       var DB_VERSION = 1;
@@ -1170,15 +1185,29 @@
       var completedLevels = [];
       var unlockAll = false;
       var letterOverrides = {};
+
       var memoriesCache = {};
+      var memoriesSource = {};
+      var memoriesName = {};
+      var repoMemories = {};
+
       var stickersCache = {};
+      var stickersSource = {};
+      var stickersName = {};
+      var repoStickers = {};
+
       var audiosCache = {};
+      var audiosSource = {};
+      var repoAudios = {};
+
+      var repoAssetsLoaded = false;
 
       var audioEl = null;
       var audioVolume = 0.85;
       var audioMuted = false;
       var isAudioPlaying = false;
       var autoplayBlocked = false;
+      var userPaused = false;
 
       var currentView = 'menu';
       var currentAudioSlot = null;
@@ -1191,6 +1220,186 @@
       var autoComicTimer = null;
       var autoComicOn = false;
       var rafId = null;
+
+      function normPath(p) {
+        if (!p) return '';
+        p = String(p).replace(/^\/+/, '');
+        if (p && p.charAt(p.length - 1) !== '/') p += '/';
+        return p;
+      }
+
+      function toAbsUrl(path) {
+        try { return new URL(path, window.location.href).href; }
+        catch (e) { return path; }
+      }
+
+      function escAttr(str) {
+        return String(str || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      }
+
+      function probeImageCandidates(basePath, key, exts) {
+        var dir = normPath(basePath);
+        return new Promise(function (resolve) {
+          var i = 0;
+          function tryNext() {
+            if (i >= exts.length) { resolve(null); return; }
+            var ext = exts[i++];
+            var candidate = './' + dir + key + ext;
+            var fileName = key + ext;
+            var img = new Image();
+            var settled = false;
+            var timer = setTimeout(function () {
+              if (settled) return;
+              settled = true;
+              img.onload = null; img.onerror = null;
+              tryNext();
+            }, 4000);
+            img.onload = function () {
+              if (settled) return;
+              settled = true;
+              clearTimeout(timer);
+              resolve({ url: toAbsUrl(candidate), name: fileName });
+            };
+            img.onerror = function () {
+              if (settled) return;
+              settled = true;
+              clearTimeout(timer);
+              tryNext();
+            };
+            img.src = candidate;
+          }
+          tryNext();
+        });
+      }
+
+      function probeAudioByElement(candidate, fileName) {
+        return new Promise(function (resolve) {
+          var a = document.createElement('audio');
+          a.preload = 'metadata';
+          var settled = false;
+          var timer = setTimeout(function () {
+            if (settled) return;
+            settled = true;
+            a.onloadedmetadata = null; a.oncanplay = null; a.onerror = null;
+            resolve(null);
+          }, 2500);
+          function ok() {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            a.onloadedmetadata = null; a.oncanplay = null; a.onerror = null;
+            resolve({ url: toAbsUrl(candidate), name: fileName });
+          }
+          function fail() {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            a.onloadedmetadata = null; a.oncanplay = null; a.onerror = null;
+            resolve(null);
+          }
+          a.onloadedmetadata = ok;
+          a.oncanplay = ok;
+          a.onerror = fail;
+          a.src = candidate;
+        });
+      }
+
+      function probeAudioCandidates(basePath, key, exts) {
+        var dir = normPath(basePath);
+        var isFileProto = false;
+        try { isFileProto = window.location.protocol === 'file:'; } catch (e) {}
+        return new Promise(function (resolve) {
+          var i = 0;
+          function tryNext() {
+            if (i >= exts.length) { resolve(null); return; }
+            var ext = exts[i++];
+            var candidate = './' + dir + key + ext;
+            var fileName = key + ext;
+            if (isFileProto || typeof window.fetch !== 'function') {
+              probeAudioByElement(candidate, fileName).then(function (found) {
+                if (found) resolve(found);
+                else tryNext();
+              });
+              return;
+            }
+            fetch(candidate, { method: 'HEAD' }).then(function (res) {
+              var ct = '';
+              try { ct = (res.headers.get('content-type') || '').toLowerCase(); } catch (e) {}
+              if (res.ok && ct.indexOf('text/html') === -1) {
+                resolve({ url: toAbsUrl(candidate), name: fileName });
+              } else if (res.status === 405) {
+                probeAudioByElement(candidate, fileName).then(function (found) {
+                  if (found) resolve(found);
+                  else tryNext();
+                });
+              } else {
+                tryNext();
+              }
+            }).catch(function () {
+              tryNext();
+            });
+          }
+          tryNext();
+        });
+      }
+
+      function loadRepoAssets() {
+        var memTasks = MEMORY_SLOTS.map(function (m) {
+          return probeImageCandidates(MEDIA_PATHS.rec, m.key, REC_EXTS).then(function (found) {
+            if (found) {
+              repoMemories[m.key] = found;
+              if (memoriesSource[m.key] !== 'db') {
+                memoriesCache[m.key] = found.url;
+                memoriesSource[m.key] = 'repo';
+                memoriesName[m.key] = found.name;
+              }
+            }
+          });
+        });
+
+        var stkTasks = STICKER_SLOTS.map(function (s) {
+          return probeImageCandidates(MEDIA_PATHS.stk, s.key, STK_EXTS).then(function (found) {
+            if (found) {
+              repoStickers[s.key] = found;
+              if (stickersSource[s.key] !== 'db') {
+                stickersCache[s.key] = found.url;
+                stickersSource[s.key] = 'repo';
+                stickersName[s.key] = found.name;
+              }
+            }
+          });
+        });
+
+        var audioTasks = SONGS.map(function (song) {
+          return probeAudioCandidates(MEDIA_PATHS.audio, song.key, AUDIO_EXTS).then(function (found) {
+            if (found) {
+              repoAudios[song.key] = found;
+              if (audiosSource[song.key] !== 'db') {
+                audiosCache[song.key] = { blob: null, name: found.name, url: found.url, isLocal: true };
+                audiosSource[song.key] = 'repo';
+              }
+            }
+          });
+        });
+
+        return Promise.all(memTasks.concat(stkTasks, audioTasks));
+      }
+
+      function updateLiveMediaSlots() {
+        document.querySelectorAll('[data-sticker-key]').forEach(function (el) {
+          var k = el.getAttribute('data-sticker-key');
+          if (stickersCache[k] && !el.querySelector('img')) {
+            el.innerHTML = '<img src="' + escAttr(stickersCache[k]) + '" alt="' + escAttr(k) + '" />';
+          }
+        });
+        document.querySelectorAll('[data-memory-key]').forEach(function (el) {
+          var k = el.getAttribute('data-memory-key');
+          var cap = el.getAttribute('data-memory-caption') || '';
+          if (memoriesCache[k] && el.querySelector('.polaroid-placeholder')) {
+            el.innerHTML = '<img class="polaroid-img" src="' + escAttr(memoriesCache[k]) + '" alt="' + escAttr(cap) + '" /><p style="font-family:\'Fredoka\',sans-serif;font-size:13px;text-align:center;margin:8px 0 0 0;">' + escAttr(cap) + '</p>';
+          }
+        });
+      }
 
       function safeLSGet(key, fallback) {
         try {
@@ -1266,13 +1475,25 @@
               MEMORY_SLOTS.forEach(function (m) {
                 try {
                   var rm = mStore.get(m.key);
-                  rm.onsuccess = function () { if (rm.result) memoriesCache[m.key] = rm.result; };
+                  rm.onsuccess = function () {
+                    if (rm.result) {
+                      memoriesCache[m.key] = rm.result;
+                      memoriesSource[m.key] = 'db';
+                      memoriesName[m.key] = m.key + ' (local)';
+                    }
+                  };
                 } catch (e) {}
               });
               STICKER_SLOTS.forEach(function (s) {
                 try {
                   var rs = sStore.get(s.key);
-                  rs.onsuccess = function () { if (rs.result) stickersCache[s.key] = rs.result; };
+                  rs.onsuccess = function () {
+                    if (rs.result) {
+                      stickersCache[s.key] = rs.result;
+                      stickersSource[s.key] = 'db';
+                      stickersName[s.key] = s.key + ' (local)';
+                    }
+                  };
                 } catch (e) {}
               });
               SONGS.forEach(function (song) {
@@ -1283,7 +1504,8 @@
                     if (res && res.blob) {
                       try {
                         var url = URL.createObjectURL(res.blob);
-                        audiosCache[song.key] = { blob: res.blob, name: res.name || (song.title + '.mp3'), url: url };
+                        audiosCache[song.key] = { blob: res.blob, name: res.name || (song.title + '.mp3'), url: url, isLocal: false };
+                        audiosSource[song.key] = 'db';
                       } catch (e) {}
                     }
                   };
@@ -1384,7 +1606,11 @@
           if (shuffleBtn) shuffleBtn.classList.toggle('hidden', uploaded.length <= 1);
           if (uploaded.length === 0) {
             if (status) { status.textContent = 'Menú (aleatoria)'; status.classList.remove('playing'); }
-            if (titleEl) titleEl.textContent = 'Sube tus MP3 en 📸🎵 Fotos → Música (8)';
+            if (titleEl) {
+              titleEl.textContent = repoAssetsLoaded
+                ? 'Sube audio_1..8 o en 📸🎵 Fotos → Música'
+                : 'Buscando canciones en el repo...';
+            }
             if (spotifyBtn) spotifyBtn.href = spotifyUrlFor(SONGS[0]);
           } else {
             var s = getSongBySlot(currentAudioSlot || uploaded[0].slot);
@@ -1403,7 +1629,10 @@
           var hasFile = !!(audiosCache[activeSong.key] && audiosCache[activeSong.key].url);
           if (spotifyBtn) spotifyBtn.href = spotifyUrlFor(activeSong);
           if (!hasFile) {
-            if (status) { status.textContent = 'Sin MP3 • Ábrela en Spotify'; status.classList.remove('playing'); }
+            if (status) {
+              status.textContent = repoAssetsLoaded ? 'Sin audio • Ábrela en Spotify' : 'Buscando ' + activeSong.key + '...';
+              status.classList.remove('playing');
+            }
             if (titleEl) titleEl.textContent = activeSong.title + ' — ' + activeSong.artist;
           } else {
             if (status) {
@@ -1479,17 +1708,22 @@
       }
 
       function togglePlayPause() {
-        if (isAudioPlaying) { pauseAudio(); return; }
+        if (isAudioPlaying) {
+          userPaused = true;
+          pauseAudio();
+          return;
+        }
+        userPaused = false;
         if (currentView === 'menu') {
           if (getUploadedSongs().length === 0) {
-            showToast('Sube tus MP3 en 📸🎵 Fotos → Música (8)');
+            showToast('No se encontró audio_1..8. Sube tus MP3 en 📸🎵 Fotos');
             return;
           }
           if (!audioEl || !audioEl.src || !currentAudioSlot) playRandomMenuSong(false);
           else attemptPlay();
         } else {
           var song = getSongBySlot(currentAudioSlot || 1);
-          if (!audiosCache[song.key]) { showToast('Sin MP3 • Ábrela en Spotify ↗'); return; }
+          if (!audiosCache[song.key]) { showToast('Sin ' + song.key + ' • Ábrela en Spotify ↗'); return; }
           playSlotSong(song.slot, currentView);
         }
       }
@@ -1506,8 +1740,10 @@
         var entry = audiosCache[song.key];
         if (!entry || !entry.url) return;
         if (previewingSlot === slot && isAudioPlaying) {
+          userPaused = true;
           pauseAudio(); previewingSlot = null; renderMediaModalBody(); return;
         }
+        userPaused = false;
         previewingSlot = slot;
         try {
           initAudioElement();
@@ -1639,20 +1875,22 @@
       function renderSticker(key, sizeClass) {
         var src = stickersCache[key];
         var cls = sizeClass ? ' ' + sizeClass : '';
-        if (src) return '<div class="sticker-frame' + cls + '"><img src="' + src + '" alt="' + key + '" /></div>';
-        if (key === 'stk_1') return '<div class="sticker-frame' + cls + '">' + getSVG('kitty_fallback') + '</div>';
-        if (key === 'stk_8') return '<div class="sticker-frame' + cls + '">' + getSVG('gatitos_fallback') + '</div>';
+        var dataAttr = ' data-sticker-key="' + escAttr(key) + '"';
+        if (src) return '<div class="sticker-frame' + cls + '"' + dataAttr + '><img src="' + escAttr(src) + '" alt="' + escAttr(key) + '" /></div>';
+        if (key === 'stk_1') return '<div class="sticker-frame' + cls + '"' + dataAttr + '>' + getSVG('kitty_fallback') + '</div>';
+        if (key === 'stk_8') return '<div class="sticker-frame' + cls + '"' + dataAttr + '>' + getSVG('gatitos_fallback') + '</div>';
         var meta = STICKER_SLOTS.find(function (s) { return s.key === key; }) || { emoji: '💖' };
         var fs = sizeClass === 'lg' ? '64px' : (sizeClass === 'sm' ? '28px' : '48px');
-        return '<div class="sticker-frame' + cls + '" style="font-size:' + fs + ';">' + meta.emoji + '</div>';
+        return '<div class="sticker-frame' + cls + '"' + dataAttr + ' style="font-size:' + fs + ';">' + meta.emoji + '</div>';
       }
 
       function renderMemory(key, caption, clickableId) {
         var src = memoriesCache[key];
+        var dataAttr = ' data-memory-key="' + escAttr(key) + '" data-memory-caption="' + escAttr(caption) + '"';
         if (src) {
-          return '<div class="polaroid"><img class="polaroid-img" src="' + src + '" alt="' + caption + '" /><p style="font-family:\'Fredoka\',sans-serif;font-size:13px;text-align:center;margin:8px 0 0 0;">' + caption + '</p></div>';
+          return '<div class="polaroid"' + dataAttr + '><img class="polaroid-img" src="' + escAttr(src) + '" alt="' + escAttr(caption) + '" /><p style="font-family:\'Fredoka\',sans-serif;font-size:13px;text-align:center;margin:8px 0 0 0;">' + escAttr(caption) + '</p></div>';
         }
-        return '<div class="polaroid"><div class="polaroid-placeholder"' + (clickableId ? ' id="' + clickableId + '"' : '') + '><span style="font-size:32px;">📸</span><span style="font-size:12px;font-weight:700;">' + caption + '</span><span class="badge badge-pink">Toca para subir foto</span></div></div>';
+        return '<div class="polaroid"' + dataAttr + '><div class="polaroid-placeholder"' + (clickableId ? ' id="' + clickableId + '"' : '') + '><span style="font-size:32px;">📸</span><span style="font-size:12px;font-weight:700;">' + escAttr(caption) + '</span><span class="badge badge-pink">' + (repoAssetsLoaded ? 'Falta ' + key : 'Buscando ' + key + '...') + '</span></div></div>';
       }
 
       function isLevelUnlocked(id) {
@@ -1754,6 +1992,7 @@
         setSnow(false);
         var lvl = LEVELS.find(function (l) { return l.id === id; }) || LEVELS[0];
         autoComicOn = false;
+        userPaused = false;
         playSlotSong(lvl.songSlot, 'level');
         renderComicPanel(lvl, 0);
         try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) {}
@@ -2258,6 +2497,7 @@
       function showChristmasLetter() {
         clearTimers();
         setSnow(true);
+        userPaused = false;
         playSlotSong(8, 'letter');
         var s = getSongBySlot(8);
 
@@ -2420,7 +2660,7 @@
       function closeMediaModal() {
         document.getElementById('mediaModal').classList.remove('open');
         if (currentView === 'menu') showHome(true);
-        else updateMusicUI();
+        else { updateLiveMediaSlots(); updateMusicUI(); }
       }
       function switchMediaTab(tab) {
         currentMediaTab = tab;
@@ -2445,11 +2685,18 @@
                 canvas.getContext('2d').drawImage(img, 0, 0, w, h);
                 var dataUrl = canvas.toDataURL('image/jpeg', 0.8);
                 if (kind === 'recuerdos') {
-                  memoriesCache[key] = dataUrl; dbPut(STORE_MEMORIES, key, dataUrl);
+                  memoriesCache[key] = dataUrl;
+                  memoriesSource[key] = 'db';
+                  memoriesName[key] = file.name || key;
+                  dbPut(STORE_MEMORIES, key, dataUrl);
                 } else {
-                  stickersCache[key] = dataUrl; dbPut(STORE_STICKERS, key, dataUrl);
+                  stickersCache[key] = dataUrl;
+                  stickersSource[key] = 'db';
+                  stickersName[key] = file.name || key;
+                  dbPut(STORE_STICKERS, key, dataUrl);
                 }
                 renderMediaModalBody();
+                updateLiveMediaSlots();
                 showToast('Imagen guardada ✨');
               } catch (e) { showToast('Error al procesar imagen'); }
             };
@@ -2462,12 +2709,13 @@
       function saveAudioFile(song, file) {
         try {
           if (!file) return;
-          if (audiosCache[song.key] && audiosCache[song.key].url) {
+          if (audiosCache[song.key] && audiosCache[song.key].url && !audiosCache[song.key].isLocal) {
             try { URL.revokeObjectURL(audiosCache[song.key].url); } catch (e) {}
           }
           var url = URL.createObjectURL(file);
-          var entry = { blob: file, name: file.name || (song.title + '.mp3'), url: url };
+          var entry = { blob: file, name: file.name || (song.title + '.mp3'), url: url, isLocal: false };
           audiosCache[song.key] = entry;
+          audiosSource[song.key] = 'db';
           dbPut(STORE_AUDIOS, song.key, { blob: file, name: entry.name });
           renderMediaModalBody();
           updateMusicUI();
@@ -2481,18 +2729,27 @@
         body.innerHTML = '';
 
         if (currentMediaTab === 'recuerdos' || currentMediaTab === 'stickers') {
-          var list = currentMediaTab === 'recuerdos' ? MEMORY_SLOTS : STICKER_SLOTS;
-          var cache = currentMediaTab === 'recuerdos' ? memoriesCache : stickersCache;
-          var store = currentMediaTab === 'recuerdos' ? STORE_MEMORIES : STORE_STICKERS;
+          var isRec = currentMediaTab === 'recuerdos';
+          var list = isRec ? MEMORY_SLOTS : STICKER_SLOTS;
+          var cache = isRec ? memoriesCache : stickersCache;
+          var srcMap = isRec ? memoriesSource : stickersSource;
+          var nameMap = isRec ? memoriesName : stickersName;
+          var repoMap = isRec ? repoMemories : repoStickers;
+          var store = isRec ? STORE_MEMORIES : STORE_STICKERS;
 
           list.forEach(function (item) {
             var src = cache[item.key];
+            var origin = srcMap[item.key];
+            var subText = origin === 'repo'
+              ? (nameMap[item.key] || item.key) + ' • GitHub ✓'
+              : (origin === 'db' ? (nameMap[item.key] || item.key) + ' • local' : item.key + (repoAssetsLoaded ? ' • sin archivo' : ' • buscando...'));
+
             var row = document.createElement('div');
             row.className = 'media-row';
             row.innerHTML = '' +
-              '<div class="media-thumb">' + (src ? '<img src="' + src + '" alt="' + item.key + '"/>' : (item.emoji || '📸')) + '</div>' +
-              '<div class="flex-1"><p style="margin:0;font-size:12px;font-weight:700;">' + item.title + '</p>' +
-              '<p class="muted" style="margin:0;font-size:10px;">' + item.key + '</p></div>';
+              '<div class="media-thumb">' + (src ? '<img src="' + escAttr(src) + '" alt="' + escAttr(item.key) + '"/>' : (item.emoji || '📸')) + '</div>' +
+              '<div class="flex-1"><p style="margin:0;font-size:12px;font-weight:700;">' + escAttr(item.title) + '</p>' +
+              '<p class="muted" style="margin:0;font-size:10px;">' + escAttr(subText) + '</p></div>';
 
             var lbl = document.createElement('label');
             lbl.className = 'k-btn k-btn-sm ' + (src ? 'k-btn-blue' : 'k-btn-pink');
@@ -2500,18 +2757,32 @@
             lbl.textContent = src ? 'Cambiar' : 'Subir';
             var inp = document.createElement('input');
             inp.type = 'file'; inp.accept = 'image/*'; inp.style.display = 'none';
-            inp.addEventListener('change', function () { compressAndSaveImage(currentMediaTab, item.key, inp.files[0]); });
+            inp.addEventListener('change', function () {
+              if (inp.files && inp.files[0]) compressAndSaveImage(currentMediaTab, item.key, inp.files[0]);
+            });
             lbl.appendChild(inp);
             row.appendChild(lbl);
 
-            if (src) {
+            if (origin === 'db') {
               var del = document.createElement('button');
               del.type = 'button';
               del.className = 'k-btn k-btn-sm k-btn-danger';
               del.textContent = '🗑️';
+              del.title = repoMap[item.key] ? 'Volver al archivo de GitHub' : 'Quitar imagen local';
               del.addEventListener('click', function () {
-                delete cache[item.key]; dbDelete(store, item.key);
-                renderMediaModalBody(); showToast('Eliminada');
+                dbDelete(store, item.key);
+                if (repoMap[item.key]) {
+                  cache[item.key] = repoMap[item.key].url;
+                  srcMap[item.key] = 'repo';
+                  nameMap[item.key] = repoMap[item.key].name;
+                  showToast('Vuelta al archivo del repo ✨');
+                } else {
+                  delete cache[item.key];
+                  delete srcMap[item.key];
+                  delete nameMap[item.key];
+                  showToast('Eliminada');
+                }
+                renderMediaModalBody();
               });
               row.appendChild(del);
             }
@@ -2528,7 +2799,7 @@
               '<span class="badge badge-blue">Vol ' + Math.round(audioVolume * 100) + '%</span>' +
             '</div>' +
             '<input id="volSlider" type="range" min="0" max="1" step="0.05" value="' + audioVolume + '" style="width:100%;accent-color:#ff5c8d;" />' +
-            '<p class="muted" style="margin:0;font-size:11px;">En el menú sonará una al azar entre las que subas.</p>';
+            '<p class="muted" style="margin:0;font-size:11px;">Se vinculan solas desde audio_1..8. En el menú suena una al azar.</p>';
           body.appendChild(headerBox);
 
           var volSlider = headerBox.querySelector('#volSlider');
@@ -2541,16 +2812,21 @@
 
           SONGS.forEach(function (song) {
             var entry = audiosCache[song.key];
+            var origin = audiosSource[song.key];
             var isPrev = previewingSlot === song.slot && isAudioPlaying;
+            var badgeText = !entry
+              ? (repoAssetsLoaded ? 'Sin archivo' : 'Buscando...')
+              : (origin === 'repo' ? '✅ ' + entry.name : '✅ Local');
+
             var card = document.createElement('div');
             card.className = 'audio-card';
             card.innerHTML = '' +
               '<div class="row-between">' +
                 '<div style="min-width:0;flex:1;">' +
-                  '<p style="margin:0;font-size:12.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + song.label + ': "' + song.title + '"</p>' +
-                  '<p class="muted" style="margin:0;font-size:11px;">' + song.artist + '</p>' +
+                  '<p style="margin:0;font-size:12.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + escAttr(song.label + ': "' + song.title + '"') + '</p>' +
+                  '<p class="muted" style="margin:0;font-size:11px;">' + escAttr(song.artist + ' • ' + song.key) + '</p>' +
                 '</div>' +
-                '<span class="badge ' + (entry ? 'badge-green' : '') + '">' + (entry ? '✅ Cargada' : 'Sin archivo') + '</span>' +
+                '<span class="badge ' + (entry ? 'badge-green' : '') + '">' + escAttr(badgeText) + '</span>' +
               '</div>';
 
             var btnRow = document.createElement('div');
@@ -2562,7 +2838,9 @@
             upLbl.textContent = entry ? 'Cambiar' : 'Subir MP3';
             var fInp = document.createElement('input');
             fInp.type = 'file'; fInp.accept = 'audio/*'; fInp.style.display = 'none';
-            fInp.addEventListener('change', function () { saveAudioFile(song, fInp.files[0]); });
+            fInp.addEventListener('change', function () {
+              if (fInp.files && fInp.files[0]) saveAudioFile(song, fInp.files[0]);
+            });
             upLbl.appendChild(fInp);
             btnRow.appendChild(upLbl);
 
@@ -2574,17 +2852,30 @@
               prevBtn.addEventListener('click', function () { previewAudioSlot(song.slot); });
               btnRow.appendChild(prevBtn);
 
-              var delBtn = document.createElement('button');
-              delBtn.type = 'button';
-              delBtn.className = 'k-btn k-btn-sm k-btn-danger';
-              delBtn.textContent = '🗑️ Quitar';
-              delBtn.addEventListener('click', function () {
-                if (currentAudioSlot === song.slot) pauseAudio();
-                try { URL.revokeObjectURL(entry.url); } catch (e) {}
-                delete audiosCache[song.key]; dbDelete(STORE_AUDIOS, song.key);
-                renderMediaModalBody(); updateMusicUI(); showToast('Canción quitada');
-              });
-              btnRow.appendChild(delBtn);
+              if (origin === 'db') {
+                var delBtn = document.createElement('button');
+                delBtn.type = 'button';
+                delBtn.className = 'k-btn k-btn-sm k-btn-danger';
+                delBtn.textContent = '🗑️ Quitar';
+                delBtn.addEventListener('click', function () {
+                  if (currentAudioSlot === song.slot) pauseAudio();
+                  if (!entry.isLocal) {
+                    try { URL.revokeObjectURL(entry.url); } catch (e) {}
+                  }
+                  dbDelete(STORE_AUDIOS, song.key);
+                  if (repoAudios[song.key]) {
+                    audiosCache[song.key] = { blob: null, name: repoAudios[song.key].name, url: repoAudios[song.key].url, isLocal: true };
+                    audiosSource[song.key] = 'repo';
+                    showToast('Vuelta a ' + repoAudios[song.key].name + ' ✨');
+                  } else {
+                    delete audiosCache[song.key];
+                    delete audiosSource[song.key];
+                    showToast('Canción quitada');
+                  }
+                  renderMediaModalBody(); updateMusicUI();
+                });
+                btnRow.appendChild(delBtn);
+              }
             }
 
             var spLink = document.createElement('a');
@@ -2609,7 +2900,10 @@
         document.getElementById('topMediaBtn').addEventListener('click', function () { openMediaModal('recuerdos'); });
         document.getElementById('topLetterBtn').addEventListener('click', showChristmasLetter);
         document.getElementById('vinylBtn').addEventListener('click', togglePlayPause);
-        document.getElementById('shuffleBtn').addEventListener('click', function () { playRandomMenuSong(true); });
+        document.getElementById('shuffleBtn').addEventListener('click', function () {
+          userPaused = false;
+          playRandomMenuSong(true);
+        });
 
         document.getElementById('closeMediaBtn').addEventListener('click', closeMediaModal);
         document.getElementById('doneMediaBtn').addEventListener('click', closeMediaModal);
@@ -2652,7 +2946,7 @@
         });
 
         document.addEventListener('pointerdown', function () {
-          if (autoplayBlocked && !isAudioPlaying && currentView === 'menu' && getUploadedSongs().length > 0) {
+          if (autoplayBlocked && !isAudioPlaying && !userPaused && audioEl && audioEl.src) {
             attemptPlay();
           }
         }, { passive: true });
@@ -2662,9 +2956,32 @@
         loadLocalPrefs();
         bindGlobalEvents();
         showHome(true);
+
         loadAllFromDB().then(function () {
-          if (currentView === 'menu') showHome(false);
-          else updateMusicUI();
+          updateLiveMediaSlots();
+          return loadRepoAssets();
+        }).then(function () {
+          repoAssetsLoaded = true;
+          updateLiveMediaSlots();
+          if (document.getElementById('mediaModal').classList.contains('open')) {
+            renderMediaModalBody();
+          }
+          if (currentView === 'menu') {
+            if (!isAudioPlaying && !userPaused && !audioMuted && getUploadedSongs().length > 0) {
+              playRandomMenuSong(true);
+            } else {
+              updateMusicUI();
+            }
+          } else {
+            if (!isAudioPlaying && !userPaused && !audioMuted && currentAudioSlot) {
+              var s = getSongBySlot(currentAudioSlot);
+              var entry = audiosCache[s.key];
+              if (entry && entry.url && (!audioEl || audioEl.src !== entry.url)) {
+                playSlotSong(currentAudioSlot, currentView);
+              }
+            }
+            updateMusicUI();
+          }
         }).catch(function () {});
       });
     })();
